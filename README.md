@@ -1,107 +1,129 @@
-# Evo
+# Evo Adaptive Layout
 
-**开源、轻量的战绩记录器 · for Apex Legends**
+**基于 [Evo](https://github.com/Evo-Apex/Evo)（v0.8.6）构建的全页面自适应 UI 校准模块 · for Apex Legends**
 
-打 Apex 时，Evo 在后台自动记下每一局的名次、击杀、伤害和排位分（RP）变化，在自己的窗口里看战绩和段位走势。
+本仓库面向冷门画面比例（如 `16:11`、`4:3` 拉伸、非标准缩放）、带黑边画面以及赛季界面微偏移场景，为开源战绩记录器 **Evo** 打造了一套覆盖**大厅、对局 HUD（赛后离线拟合）、战绩总结页（含左右队友）、经验值页、开箱选择页与组合包奖励页**的自适应 UI 校准系统，支持**首局无感自动校准 + OpenCV 区域持久化复用 + 分辨率变更自动重校准 + 手动 SVG 画布微调**。
 
-![Evo 窗口的总览页：当前段位、RP 走势图、场均名次和伤害等统计、最近对局、传奇表现](docs/images/overview.png)
+> 本仓库保留完整可运行的 Evo `0.8.6` 客户端源码以便直接克隆启动与验证；核心模块 **0 新增第三方依赖**、**0 修改官方 `config/*.json` 规则与 `PRIVACY.md`**。纯净的上游 PR 兼容多提交功能分支保留在 [`feat/ui-calibration`](https://github.com/weeplies/evo-adaptive-layout/tree/feat/ui-calibration)。
 
-> 现在是 **预览版**：支持简体中文、繁体中文和英文游戏界面，排位和匹配（三人赛）都能记录。官网和下载：**[evotracker.cn](https://evotracker.cn)**
+---
 
-## English
+## 最新更新内容（基于 Evo v0.8.6 全面升级与实机 6 页闭环）
 
-Evo is a lightweight, open-source match tracker for Apex Legends on Windows. While you play, it passively captures the screen and uses OCR to read each match's results, such as placement, kills, assists, damage and ranked points (RP), and shows your match history and rank trend in its own window. When a reading is uncertain, Evo flags it for you to confirm instead of saving it silently.
+1. **底座同步升级至官方 Evo `v0.8.6`**：完整合入上游 `0.8.6` 全部更新（含已合入主线的开箱计数器、手柄 `Ⓐ` 键识别、小艾同学语音包、日志导出、录像筛选导出与组队大厅清理）。
+2. **全 6 类游戏页面自动适配闭环**：
+   - **大厅（`lobby`）**：自动拟合段位栏、徽章与玩家名并输出全局真实宽高比与去黑边几何，桥接开局横幅、淘汰画面、观战与冠军横幅识别；
+   - **对局界面（`hud`）**：严守 Evo 轻量化原则——**对局中 0.3s 循环严格 0 OCR、0 写盘**，仅在内存中留存最多 3 张间隔存活帧与 1 张最后存活帧（自动跳过观战与倒地画面），赛后离线拟合 14 项 HUD 区域并**立即用新生成的本机配置重读首局末帧补录战绩**；
+   - **战绩总结页（`summary`）**：自动定位本人中间卡片、右上角名次/总击杀、顶部横幅与玩家名，并自动派生左右两名队友共 14 项区域；
+   - **经验值页（`xp`）**：等待动画静止且明细合计核对一致后自动校准并保存，精准拒绝未播完动画帧；
+   - **开箱页与组合包奖励页（`pack` / `pack_reward`）**：覆盖开箱选择页、单包奖励页与批量多包奖励页（标题、5 列奖励格子、奖励货币、选中物品、神话奖励区）。
+3. **非官方比例自动隔离与双段提示音引导**：
+   - 检测到未内置的画面比例（如 `3142×2160` 拉伸到 `3840×2160` 的 `16:11`）时，自动将本机不匹配的旧配置置为不适用（不删盘），引导打 1 把排位自动完成全页面适配；
+   - 赛后核心页面完成且开箱待校准时播放提示音引导前往组合包页；全部就绪后播放完成提示音。
+4. **实机 4K 16:11 关键缺陷修复**：
+   - **P0 防崩溃**：已保存标题框回读前过滤空、过矮（`< 4 px`）及极端宽扁白条，`LineReader._recognize` 拦住 RapidOCR 短边归零情形并局部兜底 `ResizeImgError`，杜绝单帧噪点拖垮采集进程；
+   - **P1 奖励货币双阈值配对**：新增 `read_reward_currency`，同阈值优先、跨阈值按上下及横向位置配对偏暗灰字标题「奖励货币」与亮白数字，解决 1080p/4K 批量奖励页货币读空问题；
+   - **P2 状态与日志透明化**：识别校准中心顶部 6 页状态卡与实时比例标签沿用 Evo 原生深浅双主题，区分「单包已校准」与缺失项提示（如 `缺：奖励货币`），日志写明新增与缺失字段。
 
-- **Hands off the game**: Evo only captures what is shown on screen, the same way screen-recording software does. It never injects code into the game, reads or writes game memory, draws overlays on the game or simulates keyboard or mouse input.
-- **Optional features**: match recording, esports schedules and live streams, and syncing matches to the WeChat mini program 派圈助手 (Paiquan Assistant). What Evo connects to, and when, is described in the [privacy policy](PRIVACY.md), which includes an English version.
-- **Languages**: Evo reads Simplified Chinese, Traditional Chinese and English game clients. Most of its users are Chinese-speaking players, so Evo's own interface and documentation are in Chinese.
-- **License**: [AGPL-3.0](LICENSE). Evo is an independent project and is not affiliated with EA or Respawn. Website and downloads: [evotracker.cn](https://evotracker.cn)
+---
 
-## 功能
+## 各游戏页面自适应校准支持状态
 
-- **自动记录每一局**：名次、击杀 / 助攻 / 击倒、老板分、伤害、生存时间、急救、重生，结算画面一出现就自动读取；开局时顺便记下模式和地图，对局中认出你和队友用的传奇。很快跳过了结算画面也不怕：击杀、助攻、伤害、RP 用对局中右上角最后读到的数
-- **RP 与段位走势**：从经验值页读出本局 RP 变化和段位进度；每次回到大厅读一次段位和分数，用它核对、补上每一局的 RP，连成走势图，上分还是掉分一眼看清
-- **读不准就问你**：识别把握不大的局不会悄悄写进错误数据，而是标成"待确认"，留着截图，你在战绩页对着截图改一下就行
-- **导出数据**：战绩可以一键导出 CSV，用 Excel、Stata 等工具分析
-- **轻量**：平时安静地待在托盘里；发现游戏在运行才开始记录，游戏一关，识别程序就退出，内存还给系统
-- **多账号**：按游戏里的名字区分账号，大小号的战绩分开统计
+| 游戏页面 | 自适应校准状态 | 当前说明 |
+| --- | --- | --- |
+| **战绩总结页（本人 + 左右队友）** | **✅ 已实现并实机通过** | 覆盖画面检测、本人 10 项区域与左右队友 14 项自动派生区域，支持首局自动校准与画布微调 |
+| **大厅（`lobby`）** | **✅ 已实现并实机通过** | 排位大厅自动校准段位、分数、徽章与玩家名，同步建立全局几何供开局/淘汰/冠军复用 |
+| **对局界面（`hud`）** | **✅ 已实现并实机通过** | 对局中仅内存留帧（0 OCR），赛后离线拟合 14 项 HUD 区域并重读末帧补录首局战绩；自动拦截观战/倒地 |
+| **经验值页（`xp`）** | **✅ 已实现并实机通过** | 动画静止且三项合计核对一致后校准保存，拒绝中间动画帧 |
+| **开箱页（`pack`）** | **✅ 已实现并实机通过** | 自动定位标题、开启按钮与组合包类型，快路径复用于后续开箱 |
+| **组合包奖励页（`pack_reward`）** | **✅ 已实现并实机通过** | 单包锚点与批量 5 项（标题、5 列格子、双阈值奖励货币、选中物品、神话文字区）均支持自动与手动校准 |
+| **通用区域试读（`custom`）** | **✅ 已实现** | 校准中心内任意框选区域离线 OCR 试读 |
 
-| 战绩：每一局的明细，可以筛选、修正、导出 | 设置：开机自启、提示音、识别，都在这里调 |
-|---|---|
-| ![战绩页：每局的名次、时间、模式、地图、传奇、击杀/助攻/击倒、伤害、生存时间和 RP](docs/images/matches.png) | ![设置页：主题、开机自动启动、提示音、识别设置、关于 Evo](docs/images/settings.png) |
+---
 
-截图里是演示数据。
+## 实机与素材池验证汇总（纯文字脱敏，不含私人信息）
 
-## 只看屏幕，不碰游戏
+1. **真机 4K 拉伸 `16:11` 实战闭环（`3840×2160` 显示器，Apex 全屏 `3142×2160` 拉伸）**：
+   - 自动检测非官方 `16:11` 比例，一局排位赛内自动完成 **大厅 → 开局 → 对局 HUD（赛后离线拟合 + 末帧补录）→ 总结页（含队友）→ 经验值页**，大厅总分对账 `+63` 严丝合缝，对局中 CPU 平均仅 5–7% 核、0 OCR；
+   - 进入组合包页完成单开 `1 × 稀有` 与批量 `2 × 稀有`，两条记录全部自动确认，校准中心 **6 页卡片全部点亮「已校准」**。
+2. **多页面 795 张真实截图评测**（跨 16 种分辨率/比例桶，含 `16:11`）：
+   - 批量奖励页 `4/4`、非零开箱页 `5/5`、零包开箱页 `2/2`、大厅 `3/3`、静止经验值页 `4/4`、未播完动画经验值页拒绝 `8/8`、对局 HUD 赛后缓存 `16/16（100%）`、观战帧拦截 `6/6`，对局中 `0` 次 OCR 调用。
+3. **941 张 `16:11` 总结页素材池双盲互审**（见 `docs/reports/16x11/` 4 份完整脱敏报告）：
+   - 留出集认页率 `82/82（100%）`、可见数值准确项 `770/770（100%）`、854 张非总结页反例 `0/854` 误接受。
 
-Evo 和录屏软件一样，只截取屏幕上显示的画面，再识别其中的文字。0.3.5 起另外会读 Apex 自己的视频设置文件里的分辨率（只读不改），用来判断游戏画面是 16:9、16:10、4:3、5:4 还是 21:9。
+---
 
-| Evo 做的 | Evo 绝不做的 |
-|---|---|
-| 截取屏幕画面（和录屏软件相同的截屏方式） | 注入游戏，或读写游戏内存 |
-| 识别画面里的文字和数字 | 在游戏画面上叠加任何浮层 |
-| 把结果存进数据库 | 模拟键盘、鼠标操作 |
-| 读 Apex 视频设置文件里的分辨率，判断画面比例（0.3.5 起，只读不改） | |
+## 核心目录结构
 
-作者自己开着 Evo 打过整晚的排位，没有遇到问题。但反作弊如何判定由 EA 决定，我们无法替 EA 作出保证。请了解以上做法后，自行决定是否使用。
+```text
+code/
+├── ui_calibration/
+│   ├── models.py / geometry.py / profile_store.py / resolver.py / validator.py / state.py
+│   ├── anchors.py / auto_calibrate.py / migration.py / teammates_roi.py
+│   ├── page_calibrate.py / page_validator.py / lobby_calibrate.py / xp_calibrate.py / hud_calibrate.py
+│   ├── pack_calibrate.py / live_auto.py / worker.py
+├── pack_rewards.py         # 批量奖励页 5 列格子、双阈值奖励货币与选中物品定位
+├── panel_ui_calibration.py # 识别校准中心与自动校准状态 Flask 路由
+└── (轻量接入) evo_app.py / live_collect.py / screens.py / lobby.py / summary_page.py / teammates.py / player_name.py / xp_page.py / hud.py / legends.py / in_match.py / ocr.py / pack_*.py / panel_*.py
 
-## 下载和安装
+panel/
+├── templates/tools_ui_calibration.html + _calibration_notices.html
+└── static/ui_calibration.{css,js} + ui_calibration_math.js + calibration_notices.js
 
-**能不能用：**
+docs/reports/16x11/
+├── eval_16x11_cross_review_summary.md
+├── agy_eval_16x11_report.md
+├── codex_eval_16x11_report.md
+└── codex_review_of_agy_16x11.md
 
-- Windows 10 或 11（64 位）
-- 游戏界面语言是**简体中文、繁体中文或英文**（Evo 自己认，设置页也能手动选）
-- 游戏画面是 16:9，例如 1920×1080 或 2560×1440；0.3.5 起也支持 16:10 和 4:3（包括 4:3、16:10 拉伸分辨率），0.7.6 起也支持 5:4（如 16:10 显示器上用 5:4 拉伸分辨率），0.7.6 之后的下一版起也支持 21:9（如 3440×1440、2560×1080），要用全屏或无边框窗口，不支持窗口模式
+tests/
+└── test_ui_calibration_{geometry,profiles,summary,panel,anchors,migration,eval,lobby,xp,hud,live_auto}.py
+```
 
-**安装：**
+---
 
-1. 在 [官网](https://evotracker.cn/#download) 下载安装程序（"常规下载"，`Evo-版本号-setup.exe`，官网上有 SHA-256 可以核对）
-2. 双击安装。默认装在自己的用户文件夹（`%LOCALAPPDATA%\Programs\Evo Tracker`），不用管理员权限，可以改到 D 盘等别的位置；开始菜单里有 Evo，桌面快捷方式可选
-3. 装好后打开 Evo。Evo 窗口会弹出来，右下角托盘里也会出现 Evo 的蓝色图标
+## 快速开始与本地测试
 
-不想安装：下载"免安装版"压缩包，把整个压缩包**解压**到一个文件夹（比如 `D:\Evo`），双击 `Evo.exe`。免安装版用一键更新更新一次以后会原地变成安装版。
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe code/evo_app.py
+```
 
-第一次打开时，Windows 可能提示"Windows 已保护你的电脑"：点"更多信息"→"仍要运行"。这是因为预览版还没有数字签名，不是病毒（我们正在申请 SignPath 的免费开源代码签名）。杀毒软件拦截的话，把 Evo 文件夹加入信任。
+运行 20 组核心回归与单元套件（无需本机私有 `captures/` 截图；依赖私有截图的子项按设计跳过）：
 
-**更新**：有新版本时 Evo 会提醒，点"立即更新"就行。手动更新：右键托盘图标 → 退出，运行新版本的安装程序装到原来的位置（免安装版：删掉旧的 Evo 文件夹，把新版本解压到原来的位置）。数据在另一个文件夹里，不受影响。
+```powershell
+.\.venv\Scripts\python.exe tests/test_ui_calibration_geometry.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_profiles.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_summary.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_anchors.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_migration.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_eval.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_lobby.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_xp.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_hud.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_live_auto.py
+.\.venv\Scripts\python.exe tests/test_ui_calibration_panel.py
+.\.venv\Scripts\python.exe tests/test_pack_counter.py
+.\.venv\Scripts\python.exe tests/test_pack_vision.py
+.\.venv\Scripts\python.exe tests/test_pack_panel.py
+.\.venv\Scripts\python.exe tests/test_live_collect.py
+.\.venv\Scripts\python.exe tests/test_teammates.py
+.\.venv\Scripts\python.exe tests/test_side.py
+.\.venv\Scripts\python.exe tests/test_light.py
+```
 
-**卸载**：安装版在 Windows 的"设置 → 应用"里找到 Evo Tracker，点"卸载"（战绩数据默认保留，勾上"同时删除战绩数据"才一起删）。免安装版：打开过开机自动启动的，先在设置页把它关掉；右键托盘图标 → 退出，删掉 Evo 文件夹；想连数据一起删，再删掉数据文件夹（0.3.5 起默认是程序旁边的 `Evo Tracker Data`，以前的版本是 `%LOCALAPPDATA%\Evo`）和 `%LOCALAPPDATA%\Evo`。
+---
 
-## 怎么用
+## 本项目使用的开源项目
 
-1. 打游戏前把 Evo 打开就行。它发现 Apex 在运行，就会自动开始记录（托盘图标右下角出现小红点），不用按任何键。怕忘了打开，可以在设置页打开"开机自动启动"（0.3.6 起）：开机后 Evo 只待在托盘里，不弹窗口
-2. 每局结束后：
-   - 在**总结**页（三张队员卡片那页）停 1–2 秒，让 Evo 读到名次、击杀、伤害
-   - 点上方的**经验值**标签，等最上面的数字不再跳动再离开，Evo 才能读到这局的 RP
-   - 有提示音帮你（0.3.6 起，设置页能关）：小队打完了响一声提醒去总结页，总结页读完了响一声，经验值页读完了响一声
-3. 分享战绩（0.3.6 起）：在战绩页点开一局 →"分享这局"，或在总览页点"分享"（今日战绩、近 30 局概况）。Evo 把战绩画成一张图，"复制图片"后在微信、QQ 里粘贴就能发出去，也可以保存成 PNG。队友只显示传奇，不写名字；自己的游戏名可以不显示
-4. 彻底退出：右键托盘图标 → 退出
+本模块**零新增第三方依赖**，完全复用上游 Evo `0.8.6` 现有依赖栈；前端校准画布与状态提示全部采用原生 HTML / CSS / SVG / JavaScript 实现。
 
-**已知的不足：**
-
-- 第 2 名、冠军那种局没有总结页，伤害和生存时间会空着
-- 没切到经验值页的局，RP 会空着
-- 没认出传奇的局，传奇会空着，现在还不能在战绩页手动补
-- 21:9 等比 16:9 更宽的画面还没适配；1024×768 这类很低的分辨率字太小，可能读不准
-
-## 数据和隐私
-
-- 战绩数据库、截图和运行记录都在数据文件夹里，在 Evo 的设置页能看到、直接打开。0.3.5 起默认是程序旁边的 `Evo Tracker Data`（程序在 `D:\Evo`，数据就在 `D:\Evo Tracker Data`），设置页可以改到别的地方，Evo 会把数据一起搬过去；以前的版本放在 `%LOCALAPPDATA%\Evo`，0.3.5 第一次打开时自动搬到程序旁边
-- 截图默认识别完就删，只留需要你确认的那几局要用的（设置页可以改成保留全部）
-- "检查新版本"（0.1.0 之后的版本才有）和一键更新（0.3.3 起）要联网：自动检查第一次打开时先问你，只下载官网上一个公开的版本号文件（0.5.1 起还会下载开发者公告，和检查新版本用同一个开关；0.8.1 起打开设置页时还会下载开发者公开的收支明细「收支公示」，也是同一个开关，关着时你点了"读取"才下载；0.8.2 起打开 Evo 窗口时还会下载总览页、侧边栏的赞助内容（开发者放的图片和链接，标着"广告"等；没放时什么都不显示），也是同一个开关；0.5.4 起同时问一下 Mirror酱 上的最新版本，只带版本号、不带 CDK），不发送任何战绩、截图或电脑信息，在设置页随时可以关掉；有新版本只提醒，你点了"立即更新"才下载新版本（0.5.4 起设置页可以选"国内渠道"，从 Mirror酱 下载：要你自己在 Mirror酱 买 CDK，开发者会从中拿到分成），再点"安装并重新启动"才安装；另外（0.3.4 起）电脑上没有 WebView2 时，Evo 会问你要不要安装，你点了"是"才运行微软的 WebView2 安装程序，由它从微软下载；Evo 还有匿名统计、赛事和看直播、Evo 账户和云备份、反馈版和社区启动项方案等可选联网功能，都是你自己开启、同意或点开才用，详见 [隐私政策](PRIVACY.md)
-- 匿名统计（0.3.7 起，默认不发）：第一次打开时问你一次，你点了"同意"，Evo 才把以后每一局的传奇、名次、击杀、伤害、RP、段位和识别情况（队友的传奇、击杀、伤害也一样），连同一个随机编号发给开发者，用来统计有多少人在用、改进识别；不发送游戏名、ID、截图和日志。随时可以在设置页关掉。开着匿名统计时，数据页"全体玩家"会下载所有开启了匿名统计的玩家的汇总（各传奇的选用率和表现、热门组合、你的数据在大家中的位置）
-- 赛事和看直播（0.6.0起）：点开【电竞】页时才联网：下载赛程，从你的电脑直接向斗鱼、虎牙、B站、抖音、Twitch 查选手在不在播，在 Evo 窗口里播你选的那一路直播；不发送任何战绩。看 B站想要原画可以扫码登录 B站，登录凭证加密存在你的电脑上，只用来向 B站要播放地址。Twitch 在中国大陆上不去，要你自己能访问国外网站（Evo 不提供代理；0.8.3 起可以在设置里只让 Twitch 走你自己电脑上的代理），直播的广告照放、不过滤
-
-完整说明见 [隐私政策](PRIVACY.md)。
-
-## 反馈
-
-- 发 [GitHub Issue](https://github.com/Evo-Apex/Evo/issues)，或者加 [QQ 群](https://qm.qq.com/q/6L2kTbmCWc)（群号 1128519951）
-
-
-## 许可证和声明
-
-- Evo 的代码和提示音使用 [GNU AGPL-3.0 许可证](LICENSE)，Copyright © 2026 AugustHuangMX。简单说：可以免费使用、修改、转发；但把 Evo 的代码（包括改过的）放进自己的产品发给别人，或者放在服务器上给别人用，就必须同样按 AGPL-3.0 向用户提供全部源代码。以英文原文为准
-- 2026-10-24 改许可证之前的代码（包括 0.3.8 及以前的版本）仍然适用 MIT 许可证
-- 面板里传奇名字前的小头像（`assets/legends/`、`panel/static/legends/`）不适用 AGPL-3.0：来自 [Apex Legends Wiki](https://apexlegends.wiki.gg/)，每个文件的许可不一样（CC BY-NC-SA 3.0、CC BY-SA 3.0、公有领域，或版权属于 EA），逐个写在 [assets/legends/LICENSE.txt](assets/legends/LICENSE.txt) 里
-- Evo 是玩家自制的非官方工具，与 Electronic Arts、Respawn Entertainment 没有任何关系，也没有得到它们的认可。Apex Legends 是 Electronic Arts Inc. 的商标
+| 项目 | 许可证 | 用途 |
+| --- | --- | --- |
+| **[Evo-Apex/Evo](https://github.com/Evo-Apex/Evo)**（v0.8.6） | GNU AGPL-3.0 | 上游开源战绩记录器主工程 |
+| **[OpenCV (`opencv-python-headless`)](https://github.com/opencv/opencv-python)** | Apache-2.0 | 图像裁剪、黑边检测、边缘格子与多尺度模板匹配 |
+| **[NumPy](https://github.com/numpy/numpy)** | BSD-3-Clause | 图像矩阵运算与坐标变换 |
+| **[RapidOCR](https://github.com/RapidAI/RapidOCR)** + **[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)** | Apache-2.0 | 本地离线简中 / 繁中 / 英文文字检测与识别 |
+| **[ONNX Runtime](https://github.com/microsoft/onnxruntime)** | MIT | RapidOCR 底层单线程离线推理引擎 |
+| **[Flask](https://github.com/pallets/flask)** / **[Werkzeug](https://github.com/pallets/werkzeug)** | BSD-3-Clause | 识别校准中心本地 Web 面板与 API 路由 |
